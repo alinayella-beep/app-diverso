@@ -55,7 +55,7 @@ const ls = {
   setItem: (k, v) => { try { localStorage.setItem(k, v) } catch { mem[k] = v } },
   removeItem: (k) => { try { localStorage.removeItem(k) } catch { delete mem[k] } },
 }
-const DEMO_KEY = 'diverso-demo-v4'
+const DEMO_KEY = 'diverso-demo-v5'
 const DEMO_USER_KEY = 'diverso-demo-user-v3'
 
 function demoSeed() {
@@ -75,7 +75,7 @@ function demoSeed() {
   const chatMiembros = [{ chat_id: 6, perfil_id: 'ali' }, { chat_id: 6, perfil_id: 'nico' }]
   const m = (id, chat_id, autor_id, texto, min) => ({ id, chat_id, obra_id: chats.find((c) => c.id === chat_id).obra_id, autor_id, texto, created_at: t(min) })
   const mensajes = [
-    m(1, 1, 'ali', 'Arranco la caja de Arribeños con lo que hay hoy en la escribanía: US$ 15.000', 60 * 26),
+    m(1, 1, 'ali', 'Saldo inicial de la caja: US$ 15.000', 60 * 26),
     m(2, 1, 'pili', 'Nico, mañana viene Gómez a dejar la cuota de la unidad 3B', 60 * 25),
     m(3, 1, 'nico', 'Entraron US$ 2.000 de Gómez', 90),
     m(4, 1, 'pili', 'Hay que pagarle al herrero, son 800 dólares', 40),
@@ -87,7 +87,7 @@ function demoSeed() {
   ]
   const mov = (id, mensaje_id, tipo, monto, detalle, por, min, extra = {}) => ({ id, obra_id: 1, mensaje_id, tipo, monto, moneda: 'USD', detalle, creado_por: por, created_at: t(min), en_lebane: false, anulado: false, confirmado: true, confirmado_por: 'ali', confirmado_at: t(min), ...extra })
   const movimientos = [
-    mov(1, 1, 'ingreso', 15000, 'Saldo inicial', 'ali', 60 * 26 - 1, { en_lebane: true }),
+    mov(1, 1, 'ingreso', 15000, 'Saldo inicial', 'ali', 60 * 26 - 1, { en_lebane: true, ajuste: true }),
     mov(2, 3, 'ingreso', 2000, 'Cuota Gómez 3B', 'ali', 85),
     mov(3, 7, 'egreso', 1200, 'Volquetes', 'nico', 5, { confirmado: false, confirmado_por: null, confirmado_at: null }),
   ]
@@ -159,6 +159,11 @@ const demo = {
   async enviarMovimiento(chat, texto, mov) {
     const msg = await this.enviarMensaje(chat, texto)
     await this.crearMovimiento({ ...mov, obra_id: chat.obra_id, mensaje_id: msg.id, confirmado: false })
+  },
+  // "Contar la caja": se carga cuánto hay de verdad y se guarda la diferencia como ajuste, ya aplicado
+  async ajustarCaja(chat, texto, mov) {
+    const msg = await this.enviarMensaje(chat, texto)
+    await this.crearMovimiento({ ...mov, obra_id: chat.obra_id, mensaje_id: msg.id, confirmado: true, ajuste: true })
   },
   async actualizarMovimiento(id, patch) {
     const ahora = new Date().toISOString()
@@ -281,6 +286,11 @@ const remoto = {
   async enviarMovimiento(chat, texto, mov) {
     const msg = await this.enviarMensaje(chat, texto)
     await this.crearMovimiento({ ...mov, obra_id: chat.obra_id, mensaje_id: msg.id, confirmado: false })
+  },
+  // "Contar la caja": se carga cuánto hay de verdad y se guarda la diferencia como ajuste, ya aplicado
+  async ajustarCaja(chat, texto, mov) {
+    const msg = await this.enviarMensaje(chat, texto)
+    await this.crearMovimiento({ ...mov, obra_id: chat.obra_id, mensaje_id: msg.id, confirmado: true, ajuste: true })
   },
   async actualizarMovimiento(id, patch) {
     const { data, error } = await sb.from('movimientos').update(patch).eq('id', id).select().single()

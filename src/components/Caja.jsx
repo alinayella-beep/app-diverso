@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { api, useStore } from '../lib/store'
 import { fechaCorta, plata, saldos } from '../lib/format'
 
-export default function Caja({ obra, movs, onNuevo }) {
+export default function Caja({ obra, movs, onNuevo, onAjuste }) {
   const { perfiles, mensajes } = useStore()
   const [filtro, setFiltro] = useState('todos')
   const [anulando, setAnulando] = useState(null)
@@ -44,6 +44,14 @@ export default function Caja({ obra, movs, onNuevo }) {
         )}
       </div>
 
+      {!vivos.some((m) => m.confirmado) ? (
+        <button className="tarjeta arrancar" onClick={onAjuste}>
+          <b>Esta caja arranca en cero.</b> Tocá acá para cargar cuánta plata hay hoy y empezar desde ese número.
+        </button>
+      ) : (
+        <button className="link" onClick={onAjuste}>¿No coincide con lo que hay? Cargar el total real de la caja</button>
+      )}
+
       <div className="caja-acciones">
         <div className="toggle chico">
           <button className={filtro === 'todos' ? 'on' : ''} onClick={() => setFiltro('todos')}>Todos</button>
@@ -61,7 +69,9 @@ export default function Caja({ obra, movs, onNuevo }) {
           return (
             <li key={m.id} className={'mov ' + m.tipo + (m.anulado ? ' anulado' : '')}>
               <div className="mov-linea">
-                <span className="mov-monto">{m.tipo === 'ingreso' ? '+' : '−'} {plata(m.monto, m.moneda)}</span>
+                <span className="mov-monto">{m.tipo === 'ingreso' ? '+' : '−'} {plata(m.monto, m.moneda)}
+                  {m.ajuste && <span className="badge ajuste">{m.detalle === 'Saldo inicial' ? 'saldo inicial' : 'ajuste'}</span>}
+                </span>
                 {!m.anulado && m.confirmado && <span className="mov-corrido">Caja: {plata(corrido[m.id], m.moneda)}</span>}
                 {!m.anulado && !m.confirmado && <span className="badge pendiente">por aplicar</span>}
                 {m.anulado && <span className="mov-corrido">ANULADO</span>}

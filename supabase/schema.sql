@@ -71,6 +71,8 @@ create table if not exists public.movimientos (
   confirmado_por uuid references public.perfiles,
   confirmado_at timestamptz,
   en_lebane boolean not null default false,
+  -- true = ajuste/saldo inicial cargado a mano contando la plata
+  ajuste boolean not null default false,
   anulado boolean not null default false,
   anulado_por uuid references public.perfiles,
   anulado_at timestamptz

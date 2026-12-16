@@ -6,7 +6,7 @@ function ChipMovimiento({ m }) {
   const estado = m.anulado ? ' · anulado' : m.confirmado ? ' · en caja' : ' · por aplicar'
   return (
     <div className={`chip ${m.tipo}${m.anulado ? ' anulado' : ''}${!m.confirmado && !m.anulado ? ' por-aplicar' : ''}`}>
-      {m.tipo === 'ingreso' ? '▲ Entró' : '▼ Salió'} {plata(m.monto, m.moneda)}
+      {m.ajuste ? (m.tipo === 'ingreso' ? '▲ Ajuste +' : '▼ Ajuste −') : m.tipo === 'ingreso' ? '▲ Entró' : '▼ Salió'} {plata(m.monto, m.moneda)}
       {estado}
       {!m.anulado && m.en_lebane && ' · ✓ Lebané'}
     </div>

@@ -6,12 +6,14 @@ import Chat from './Chat'
 import Caja from './Caja'
 import MovimientoSheet from './MovimientoSheet'
 import NuevoChat from './NuevoChat'
+import AjusteSheet from './AjusteSheet'
 
 export default function Obra({ obra, tab, chatId }) {
   const s = useStore()
   const { movimientos, mensajes, perfiles } = s
   const [hoja, setHoja] = useState(null) // { mensaje? } cuando se está cargando un movimiento
   const [nuevoChat, setNuevoChat] = useState(false)
+  const [ajuste, setAjuste] = useState(false)
   const movs = movimientos.filter((m) => m.obra_id === obra.id)
   const vivos = movs.filter((m) => !m.anulado)
   const pendientes = vivos.filter((m) => m.confirmado && !m.en_lebane).length
@@ -66,7 +68,7 @@ export default function Obra({ obra, tab, chatId }) {
       )}
 
       {tab === 'caja'
-        ? <Caja obra={obra} movs={movs} onNuevo={() => setHoja({})} />
+        ? <Caja obra={obra} movs={movs} onNuevo={() => setHoja({})} onAjuste={() => setAjuste(true)} />
         : chat && (
           <Chat
             key={chat.id}
@@ -79,6 +81,7 @@ export default function Obra({ obra, tab, chatId }) {
         )}
 
       {hoja && <MovimientoSheet obra={obra} chat={chat} mensaje={hoja.mensaje} onClose={cerrarHoja} />}
+      {ajuste && general && <AjusteSheet obra={obra} chat={general} onClose={() => setAjuste(false)} />}
       {nuevoChat && (
         <NuevoChat obra={obra} onClose={(c) => { setNuevoChat(false); if (c) window.location.hash = rutaChat(c) }} />
       )}
