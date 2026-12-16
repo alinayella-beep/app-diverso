@@ -55,7 +55,7 @@ const ls = {
   setItem: (k, v) => { try { localStorage.setItem(k, v) } catch { mem[k] = v } },
   removeItem: (k) => { try { localStorage.removeItem(k) } catch { delete mem[k] } },
 }
-const DEMO_KEY = 'diverso-demo-v3'
+const DEMO_KEY = 'diverso-demo-v4'
 const DEMO_USER_KEY = 'diverso-demo-user-v3'
 
 function demoSeed() {
@@ -63,7 +63,7 @@ function demoSeed() {
   const perfiles = {
     ali: { id: 'ali', nombre: 'Ali', email: 'ali@diverso.com', rol: 'admin', estado: 'activo' },
     nico: { id: 'nico', nombre: 'Nico', email: 'nico@escribania.com', rol: 'miembro', estado: 'activo' },
-    pili: { id: 'pili', nombre: 'Pili', email: 'pili@diverso.com', rol: 'miembro', estado: 'activo' },
+    pili: { id: 'pili', nombre: 'Pili', email: 'pili@diverso.com', rol: 'admin', estado: 'activo' },
     juan: { id: 'juan', nombre: 'Juan (ejemplo)', email: 'juan@gmail.com', rol: 'miembro', estado: 'pendiente', created_at: t(30) },
   }
   const obras = ['Arribeños', 'Mendoza', 'La Pampa', 'Teodoro', '11 de Septiembre'].map((nombre, i) => ({ id: i + 1, nombre, orden: i + 1 }))
@@ -180,9 +180,10 @@ const demo = {
     })
     return chat
   },
-  async guardarPersona(perfilId, { estado, obras }) {
+  async guardarPersona(perfilId, { estado, obras, rol }) {
     demoCambio((d) => {
       if (estado) d.perfiles[perfilId] = { ...d.perfiles[perfilId], estado }
+      if (rol) d.perfiles[perfilId] = { ...d.perfiles[perfilId], rol }
       if (obras) {
         d.obraMiembros = d.obraMiembros.filter((m) => m.perfil_id !== perfilId)
         for (const o of obras) d.obraMiembros.push({ obra_id: o, perfil_id: perfilId })
@@ -295,9 +296,9 @@ const remoto = {
     await cargarTodo()
     return chat
   },
-  async guardarPersona(perfilId, { estado, obras }) {
-    if (estado) {
-      const { error } = await sb.from('perfiles').update({ estado }).eq('id', perfilId)
+  async guardarPersona(perfilId, { estado, obras, rol }) {
+    if (estado || rol) {
+      const { error } = await sb.from('perfiles').update({ ...(estado && { estado }), ...(rol && { rol }) }).eq('id', perfilId)
       if (error) throw error
     }
     if (obras) {

@@ -200,3 +200,4 @@ a { color: inherit; text-decoration: none; }
 .pill input { display: none; }
 .pill.on { background: var(--naranja); border-color: var(--naranja); color: white; }
 .persona-acciones { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 8px; }
+.admin-check { margin-top: 8px; font-size: 13px; color: var(--gris); }

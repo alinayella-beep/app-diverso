@@ -7,6 +7,10 @@ function Persona({ p, obras, obrasDe, esYo }) {
   const [ok, setOk] = useState('')
   const cambio = sel.size !== obrasDe.length || obrasDe.some((o) => !sel.has(o))
   const toggle = (id) => { const n = new Set(sel); if (n.has(id)) n.delete(id); else n.add(id); setSel(n); setOk('') }
+  const cambiarRol = async (rol) => {
+    setError(''); setOk('')
+    try { await api.guardarPersona(p.id, { rol }); setOk('Guardado ✓') } catch (e) { setError(e.message || 'No se pudo guardar') }
+  }
   const guardar = async (estado) => {
     setError(''); setOk('')
     try {
@@ -24,6 +28,13 @@ function Persona({ p, obras, obrasDe, esYo }) {
         </div>
         {p.estado === 'bloqueado' && <span className="mov-meta">Sin acceso</span>}
       </div>
+      {p.estado === 'activo' && !esYo && (
+        <label className="check admin-check">
+          <input type="checkbox" checked={p.rol === 'admin'} onChange={(e) => cambiarRol(e.target.checked ? 'admin' : 'miembro')} />
+          Puede aprobar gente nueva (ve el botón Equipo y todas las obras)
+        </label>
+      )}
+      {p.rol === 'admin' && (ok || error) && <div className="persona-acciones">{ok && <span className="aviso-ok">{ok}</span>}{error && <span className="error">{error}</span>}</div>}
       {p.rol !== 'admin' && (
         <>
           <div className="obras-check">
