@@ -26,7 +26,7 @@ export function fechaCorta(iso) {
 export function saldos(movimientos, obraId) {
   const out = { USD: 0, ARS: 0 }
   for (const m of movimientos) {
-    if (m.anulado || (obraId != null && m.obra_id !== obraId)) continue
+    if (m.anulado || !m.confirmado || (obraId != null && m.obra_id !== obraId)) continue
     out[m.moneda] += m.tipo === 'ingreso' ? Number(m.monto) : -Number(m.monto)
   }
   return out

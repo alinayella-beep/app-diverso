@@ -9,18 +9,18 @@ export default function Caja({ obra, movs, onNuevo }) {
   const [error, setError] = useState('')
   const vivos = movs.filter((m) => !m.anulado)
   const s = saldos(vivos, obra.id)
-  const hayArs = vivos.some((m) => m.moneda === 'ARS')
+  const hayArs = vivos.some((m) => m.moneda === 'ARS' && m.confirmado)
 
   // Saldo corrido (cómo quedó la caja después de cada movimiento)
   const corrido = {}
   const acum = { USD: 0, ARS: 0 }
   for (const m of movs) {
-    if (!m.anulado) acum[m.moneda] += m.tipo === 'ingreso' ? Number(m.monto) : -Number(m.monto)
+    if (!m.anulado && m.confirmado) acum[m.moneda] += m.tipo === 'ingreso' ? Number(m.monto) : -Number(m.monto)
     corrido[m.id] = acum[m.moneda]
   }
 
   const lista = movs
-    .filter((m) => filtro === 'todos' || (!m.anulado && !m.en_lebane))
+    .filter((m) => filtro === 'todos' || (!m.anulado && m.confirmado && !m.en_lebane))
     .slice()
     .reverse()
 
@@ -49,11 +49,11 @@ export default function Caja({ obra, movs, onNuevo }) {
           <button className={filtro === 'todos' ? 'on' : ''} onClick={() => setFiltro('todos')}>Todos</button>
           <button className={filtro === 'pendientes' ? 'on' : ''} onClick={() => setFiltro('pendientes')}>Sin pasar a Lebané</button>
         </div>
-        <button className="btn" onClick={onNuevo}>+ Movimiento</button>
+        <button className="btn" onClick={onNuevo}>+ Mandar movimiento</button>
       </div>
       {error && <div className="error">{error}</div>}
 
-      {lista.length === 0 && <div className="vacio">{filtro === 'todos' ? 'Todavía no hay movimientos. Marcá un mensaje del chat o tocá "+ Movimiento".' : 'Todo pasado a Lebané 👌'}</div>}
+      {lista.length === 0 && <div className="vacio">{filtro === 'todos' ? 'Todavía no hay movimientos. Mandá uno desde el chat con el botón $.' : 'Todo pasado a Lebané 👌'}</div>}
 
       <ul className="movs">
         {lista.map((m) => {
@@ -62,7 +62,8 @@ export default function Caja({ obra, movs, onNuevo }) {
             <li key={m.id} className={'mov ' + m.tipo + (m.anulado ? ' anulado' : '')}>
               <div className="mov-linea">
                 <span className="mov-monto">{m.tipo === 'ingreso' ? '+' : '−'} {plata(m.monto, m.moneda)}</span>
-                {!m.anulado && <span className="mov-corrido">Caja: {plata(corrido[m.id], m.moneda)}</span>}
+                {!m.anulado && m.confirmado && <span className="mov-corrido">Caja: {plata(corrido[m.id], m.moneda)}</span>}
+                {!m.anulado && !m.confirmado && <span className="badge pendiente">por aplicar</span>}
                 {m.anulado && <span className="mov-corrido">ANULADO</span>}
               </div>
               <div className="mov-detalle">
@@ -71,9 +72,16 @@ export default function Caja({ obra, movs, onNuevo }) {
               <div className="mov-meta">
                 {fechaCorta(m.created_at)} · cargó {perfiles[m.creado_por]?.nombre ?? '?'}
                 {msg && m.detalle && <> · mensaje de {perfiles[msg.autor_id]?.nombre}</>}
+                {m.confirmado && m.confirmado_por && <> · aplicó {perfiles[m.confirmado_por]?.nombre}</>}
                 {m.anulado && m.anulado_por && <> · anuló {perfiles[m.anulado_por]?.nombre}</>}
               </div>
-              {!m.anulado && (
+              {!m.anulado && !m.confirmado && (
+                <div className="mov-acciones">
+                  <button className="btn" onClick={() => cambiar(m.id, { confirmado: true })}>Aplicar a la caja</button>
+                  <a className="link" href={`#obra-${obra.id}`}>Ver en el chat</a>
+                </div>
+              )}
+              {!m.anulado && m.confirmado && (
                 <div className="mov-acciones">
                   <label className="check">
                     <input type="checkbox" checked={m.en_lebane} onChange={(e) => cambiar(m.id, { en_lebane: e.target.checked })} />

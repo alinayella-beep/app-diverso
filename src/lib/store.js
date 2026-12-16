@@ -37,7 +37,7 @@ const ls = {
   setItem: (k, v) => { try { localStorage.setItem(k, v) } catch { mem[k] = v } },
   removeItem: (k) => { try { localStorage.removeItem(k) } catch { delete mem[k] } },
 }
-const DEMO_KEY = 'diverso-demo-v1'
+const DEMO_KEY = 'diverso-demo-v2'
 const DEMO_USER_KEY = 'diverso-demo-user'
 const DEMO_PERFILES = {
   ali: { id: 'ali', nombre: 'Ali', rol: 'admin' },
@@ -54,10 +54,12 @@ function demoSeed() {
     { id: 4, obra_id: 1, autor_id: 'pili', texto: 'Hay que pagarle al herrero, son 800 dólares', created_at: t(40) },
     { id: 5, obra_id: 1, autor_id: 'nico', texto: 'Listo, pagué 800 usd al herrero', created_at: t(12) },
     { id: 6, obra_id: 2, autor_id: 'nico', texto: 'Entraron 5.000 dólares de la reserva', created_at: t(200) },
+    { id: 7, obra_id: 1, autor_id: 'nico', texto: 'Salió US$ 1.200 · Volquetes', created_at: t(5) },
   ]
   const movimientos = [
-    { id: 1, obra_id: 1, mensaje_id: 1, tipo: 'ingreso', monto: 15000, moneda: 'USD', detalle: 'Saldo inicial', creado_por: 'ali', created_at: t(60 * 26 - 1), en_lebane: true, anulado: false },
-    { id: 2, obra_id: 1, mensaje_id: 3, tipo: 'ingreso', monto: 2000, moneda: 'USD', detalle: 'Cuota Gómez 3B', creado_por: 'ali', created_at: t(85), en_lebane: false, anulado: false },
+    { id: 1, obra_id: 1, mensaje_id: 1, tipo: 'ingreso', monto: 15000, moneda: 'USD', detalle: 'Saldo inicial', creado_por: 'ali', created_at: t(60 * 26 - 1), en_lebane: true, anulado: false, confirmado: true, confirmado_por: 'ali', confirmado_at: t(60 * 26 - 1) },
+    { id: 2, obra_id: 1, mensaje_id: 3, tipo: 'ingreso', monto: 2000, moneda: 'USD', detalle: 'Cuota Gómez 3B', creado_por: 'ali', created_at: t(85), en_lebane: false, anulado: false, confirmado: true, confirmado_por: 'ali', confirmado_at: t(85) },
+    { id: 3, obra_id: 1, mensaje_id: 7, tipo: 'egreso', monto: 1200, moneda: 'USD', detalle: 'Volquetes', creado_por: 'nico', created_at: t(5), en_lebane: false, anulado: false, confirmado: false },
   ]
   return { obras, mensajes, movimientos, perfiles: DEMO_PERFILES }
 }
@@ -84,12 +86,23 @@ const demo = {
     set({ mensajes: upsert(state.mensajes, row) }); demoSave()
   },
   async crearMovimiento(mov) {
-    const row = { ...mov, id: nextId(state.movimientos), creado_por: state.user.id, created_at: new Date().toISOString(), en_lebane: false, anulado: false }
+    const ahora = new Date().toISOString()
+    const conf = mov.confirmado ? { confirmado_por: state.user.id, confirmado_at: ahora } : {}
+    const row = { confirmado: false, ...mov, ...conf, id: nextId(state.movimientos), creado_por: state.user.id, created_at: ahora, en_lebane: false, anulado: false }
     set({ movimientos: upsert(state.movimientos, row) }); demoSave()
+  },
+  async enviarMovimiento(obra_id, texto, mov) {
+    await this.enviarMensaje(obra_id, texto)
+    const msg = state.mensajes[state.mensajes.length - 1]
+    await this.crearMovimiento({ ...mov, obra_id, mensaje_id: msg.id, confirmado: false })
   },
   async actualizarMovimiento(id, patch) {
     const old = state.movimientos.find((m) => m.id === id)
-    const extra = patch.anulado ? { anulado_por: state.user.id, anulado_at: new Date().toISOString() } : {}
+    const ahora = new Date().toISOString()
+    const extra = {
+      ...(patch.anulado ? { anulado_por: state.user.id, anulado_at: ahora } : {}),
+      ...(patch.confirmado ? { confirmado_por: state.user.id, confirmado_at: ahora } : {}),
+    }
     set({ movimientos: upsert(state.movimientos, { ...old, ...patch, ...extra }) }); demoSave()
   },
   reiniciarDemo() { ls.removeItem(DEMO_KEY); set(demoSeed()) },
@@ -165,6 +178,12 @@ const remoto = {
     const { data, error } = await sb.from('movimientos').insert(mov).select().single()
     if (error) throw error
     set({ movimientos: upsert(state.movimientos, data) })
+  },
+  async enviarMovimiento(obra_id, texto, mov) {
+    const { data: msg, error } = await sb.from('mensajes').insert({ obra_id, texto }).select().single()
+    if (error) throw error
+    set({ mensajes: upsert(state.mensajes, msg) })
+    await this.crearMovimiento({ ...mov, obra_id, mensaje_id: msg.id, confirmado: false })
   },
   async actualizarMovimiento(id, patch) {
     const { data, error } = await sb.from('movimientos').update(patch).eq('id', id).select().single()

@@ -26,7 +26,8 @@ export default function Inicio() {
           const ms = mensajes.filter((m) => m.obra_id === o.id)
           const ultimo = ms[ms.length - 1]
           const movs = movimientos.filter((m) => m.obra_id === o.id && !m.anulado)
-          const pendientes = movs.filter((m) => !m.en_lebane).length
+          const pendientes = movs.filter((m) => m.confirmado && !m.en_lebane).length
+          const porAplicar = movs.filter((m) => !m.confirmado).length
           return (
             <li key={o.id}>
               <a href={`#obra-${o.id}`} className="fila-obra">
@@ -38,8 +39,9 @@ export default function Inicio() {
                   </div>
                 </div>
                 <div className="fila-derecha">
-                  <Saldo saldos={saldos(movs, o.id)} mostrarArs={movs.some((m) => m.moneda === 'ARS')} />
+                  <Saldo saldos={saldos(movs, o.id)} mostrarArs={movs.some((m) => m.moneda === 'ARS' && m.confirmado)} />
                   <div className="fila-meta">
+                    {porAplicar > 0 && <span className="badge pendiente">{porAplicar} por aplicar</span>}
                     {pendientes > 0 && <span className="badge" title="Movimientos sin pasar a Lebané">{pendientes} sin Lebané</span>}
                     {ultimo && <span className="hora">{dia(ultimo.created_at) === 'Hoy' ? hora(ultimo.created_at) : dia(ultimo.created_at)}</span>}
                   </div>

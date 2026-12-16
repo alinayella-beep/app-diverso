@@ -1,19 +1,51 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { api, useStore } from '../lib/store'
-import { dia, hora, plata } from '../lib/format'
+import { dia, hora, plata, saldos } from '../lib/format'
 
 function ChipMovimiento({ m }) {
+  const estado = m.anulado ? ' · anulado' : m.confirmado ? ' · en caja' : ' · por aplicar'
   return (
-    <div className={`chip ${m.tipo}${m.anulado ? ' anulado' : ''}`}>
+    <div className={`chip ${m.tipo}${m.anulado ? ' anulado' : ''}${!m.confirmado && !m.anulado ? ' por-aplicar' : ''}`}>
       {m.tipo === 'ingreso' ? '▲ Entró' : '▼ Salió'} {plata(m.monto, m.moneda)}
-      {m.anulado ? ' · anulado' : ' · en caja'}
+      {estado}
       {!m.anulado && m.en_lebane && ' · ✓ Lebané'}
     </div>
   )
 }
 
-export default function Chat({ obra, movs, onMarcar }) {
-  const { mensajes, perfiles, user } = useStore()
+// Botón grande dentro del mensaje para aplicar un movimiento pendiente a la caja
+function Aplicar({ m, movimientos, perfiles }) {
+  const [cancelando, setCancelando] = useState(false)
+  const [error, setError] = useState('')
+  const actual = saldos(movimientos, m.obra_id)[m.moneda]
+  const despues = actual + (m.tipo === 'ingreso' ? Number(m.monto) : -Number(m.monto))
+  const hacer = async (patch) => {
+    setError('')
+    try { await api.actualizarMovimiento(m.id, patch) } catch (e) { setError(e.message || 'No se pudo') }
+  }
+  if (m.anulado) return <div className="estado-mov">Anulado por {perfiles[m.anulado_por]?.nombre ?? '?'}</div>
+  if (m.confirmado) return <div className="estado-mov ok">✓ Aplicado a la caja por {perfiles[m.confirmado_por]?.nombre ?? '?'}</div>
+  return (
+    <div className="aplicar" onClick={(e) => e.stopPropagation()}>
+      <button className="btn btn-aplicar" onClick={() => hacer({ confirmado: true })}>
+        Aplicar a la caja
+        <small>Queda en {plata(despues, m.moneda)}</small>
+      </button>
+      {cancelando ? (
+        <span className="confirmar">¿Cancelar este movimiento?
+          <button className="link peligro" onClick={() => hacer({ anulado: true })}>Sí</button>
+          <button className="link" onClick={() => setCancelando(false)}>No</button>
+        </span>
+      ) : (
+        <button className="link" onClick={() => setCancelando(true)}>Cancelar movimiento</button>
+      )}
+      {error && <div className="error">{error}</div>}
+    </div>
+  )
+}
+
+export default function Chat({ obra, movs, onMarcar, onNuevo }) {
+  const { mensajes, perfiles, user, movimientos } = useStore()
   const [texto, setTexto] = useState('')
   const [abierto, setAbierto] = useState(null) // id del mensaje con menú abierto
   const [error, setError] = useState('')
@@ -58,21 +90,25 @@ export default function Chat({ obra, movs, onMarcar }) {
           const mio = m.autor_id === user.id
           const asociados = movs.filter((v) => v.mensaje_id === m.id)
           const activo = asociados.some((v) => !v.anulado)
+          const pendiente = asociados.find((v) => !v.confirmado && !v.anulado)
+          const principal = pendiente || asociados.find((v) => !v.anulado) || asociados[asociados.length - 1]
           return [sep, (
             <div key={it.k} className={'burbuja-fila' + (mio ? ' mio' : '')}>
-              <button className={'burbuja' + (activo ? ' con-mov' : '')} onClick={() => setAbierto(abierto === m.id ? null : m.id)}>
+              <div
+                role="button"
+                tabIndex={0}
+                className={'burbuja' + (activo ? ' con-mov' : '') + (pendiente ? ' pendiente' : '')}
+                onClick={() => setAbierto(abierto === m.id ? null : m.id)}
+              >
                 {!mio && <div className="autor">{perfiles[m.autor_id]?.nombre ?? '?'}</div>}
                 <div className="texto">{m.texto}</div>
                 {asociados.map((v) => <ChipMovimiento key={v.id} m={v} />)}
+                {principal && <Aplicar m={principal} movimientos={movimientos} perfiles={perfiles} />}
                 <div className="hora">{hora(m.created_at)}</div>
-              </button>
-              {abierto === m.id && (
+              </div>
+              {abierto === m.id && !activo && (
                 <div className="menu-mensaje">
-                  {activo ? (
-                    <a href={`#obra-${obra.id}-caja`}>Ver en la caja</a>
-                  ) : (
-                    <button className="btn" onClick={() => { setAbierto(null); onMarcar(m) }}>💵 Marcar como movimiento de caja</button>
-                  )}
+                  <button className="btn" onClick={() => { setAbierto(null); onMarcar(m) }}>💵 Aplicar a la caja</button>
                 </div>
               )}
             </div>
@@ -82,6 +118,7 @@ export default function Chat({ obra, movs, onMarcar }) {
       </div>
       {error && <div className="error barra-error">{error}</div>}
       <form className="composer" onSubmit={enviar}>
+        <button type="button" className="btn plata" onClick={onNuevo} aria-label="Mandar movimiento de caja" title="Mandar movimiento de caja">$</button>
         <textarea
           rows={1}
           value={texto}

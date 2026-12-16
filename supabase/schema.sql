@@ -38,6 +38,10 @@ create table if not exists public.movimientos (
   detalle text,
   creado_por uuid not null default auth.uid() references public.perfiles,
   created_at timestamptz not null default now(),
+  -- false = mandado al chat pero todavía no aplicado a la caja
+  confirmado boolean not null default false,
+  confirmado_por uuid references public.perfiles,
+  confirmado_at timestamptz,
   en_lebane boolean not null default false,
   anulado boolean not null default false,
   anulado_por uuid references public.perfiles,
@@ -81,6 +85,23 @@ drop policy if exists "ver movimientos" on public.movimientos;
 create policy "ver movimientos" on public.movimientos for select to authenticated using (true);
 drop policy if exists "crear movimientos" on public.movimientos;
 create policy "crear movimientos" on public.movimientos for insert to authenticated with check (creado_por = auth.uid());
+
+-- Si se crea ya aplicado (al marcar un mensaje existente), queda registrado quién lo aplicó
+create or replace function public.al_crear_movimiento()
+returns trigger language plpgsql as $$
+begin
+  if new.confirmado then
+    new.confirmado_por := auth.uid();
+    new.confirmado_at := now();
+  else
+    new.confirmado_por := null;
+    new.confirmado_at := null;
+  end if;
+  return new;
+end $$;
+drop trigger if exists al_crear_movimiento on public.movimientos;
+create trigger al_crear_movimiento before insert on public.movimientos
+  for each row execute function public.al_crear_movimiento();
 drop policy if exists "actualizar movimientos" on public.movimientos;
 create policy "actualizar movimientos" on public.movimientos for update to authenticated using (true) with check (true);
 
@@ -94,6 +115,14 @@ begin
   end if;
   if old.anulado and not new.anulado then
     raise exception 'Un movimiento anulado no se puede reactivar.';
+  end if;
+  if old.confirmado and not new.confirmado then
+    raise exception 'Un movimiento aplicado a la caja no se puede desaplicar. Anulalo.';
+  end if;
+  if new.confirmado and not old.confirmado then
+    if old.anulado then raise exception 'Ese movimiento está anulado.'; end if;
+    new.confirmado_por := auth.uid();
+    new.confirmado_at := now();
   end if;
   if new.anulado and not old.anulado then
     new.anulado_por := auth.uid();
