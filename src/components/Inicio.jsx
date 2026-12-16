@@ -1,6 +1,7 @@
 import { api, modo, useStore } from '../lib/store'
 import { saldos, hora, dia } from '../lib/format'
 import Saldo from './Saldo'
+import { deudasEntreObras } from '../lib/store'
 import logo from '../assets/logo.png'
 
 export default function Inicio() {
@@ -12,6 +13,10 @@ export default function Inicio() {
   }
   const total = saldos(movimientos)
   const hayArs = movimientos.some((m) => m.moneda === 'ARS' && !m.anulado && m.confirmado)
+  const deudas = deudasEntreObras(movimientos)
+  const chatEntre = chats.find((c) => c.tipo === 'entre_obras')
+  const idsEntre = new Set(mensajes.filter((m) => m.chat_id === chatEntre?.id).map((m) => m.id))
+  const porAplicarEntre = new Set(movimientos.filter((m) => !m.confirmado && !m.anulado && idsEntre.has(m.mensaje_id)).map((m) => m.mensaje_id)).size
   const pendientesAprobar = Object.values(perfiles).filter((p) => p.estado === 'pendiente').length
 
   return (
@@ -31,6 +36,19 @@ export default function Inicio() {
         <div className="kicker">Total en escribanía (todas las obras)</div>
         <Saldo saldos={total} mostrarArs={hayArs} grande />
       </section>
+
+      <a href="#entre-obras" className="fila-obra fila-entre">
+        <div className="avatar-obra">🔁</div>
+        <div className="fila-centro">
+          <div className="fila-nombre">Entre obras</div>
+          <div className="fila-preview">
+            {deudas.length === 0 ? 'Préstamos y devoluciones entre obras' : `${deudas.length} deuda${deudas.length > 1 ? 's' : ''} pendiente${deudas.length > 1 ? 's' : ''} entre obras`}
+          </div>
+        </div>
+        <div className="fila-derecha">
+          {porAplicarEntre > 0 && <span className="badge pendiente">{porAplicarEntre} por aplicar</span>}
+        </div>
+      </a>
 
       <ul className="lista-obras">
         {obras.map((o) => {

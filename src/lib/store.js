@@ -55,7 +55,7 @@ const ls = {
   setItem: (k, v) => { try { localStorage.setItem(k, v) } catch { mem[k] = v } },
   removeItem: (k) => { try { localStorage.removeItem(k) } catch { delete mem[k] } },
 }
-const DEMO_KEY = 'diverso-demo-v5'
+const DEMO_KEY = 'diverso-demo-v6'
 const DEMO_USER_KEY = 'diverso-demo-user-v3'
 
 function demoSeed() {
@@ -71,9 +71,14 @@ function demoSeed() {
   const chats = [
     ...obras.map((o) => ({ id: o.id, obra_id: o.id, tipo: 'general', nombre: 'General', creado_por: null, created_at: t(60 * 48) })),
     { id: 6, obra_id: 1, tipo: 'privado', nombre: null, creado_por: 'ali', created_at: t(60 * 20) },
+    { id: 100, obra_id: null, tipo: 'entre_obras', nombre: 'Entre obras', creado_por: null, created_at: t(60 * 48) },
   ]
   const chatMiembros = [{ chat_id: 6, perfil_id: 'ali' }, { chat_id: 6, perfil_id: 'nico' }]
   const m = (id, chat_id, autor_id, texto, min) => ({ id, chat_id, obra_id: chats.find((c) => c.id === chat_id).obra_id, autor_id, texto, created_at: t(min) })
+  const tr = (id, mensaje_id, origen, destino, monto, detalle, min) => [
+    { id, obra_id: origen, contra_obra_id: destino, devolver: true, mensaje_id, tipo: 'egreso', monto, moneda: 'USD', detalle, creado_por: 'nico', created_at: t(min), en_lebane: false, anulado: false, confirmado: true, confirmado_por: 'nico', confirmado_at: t(min) },
+    { id: id + 1, obra_id: destino, contra_obra_id: origen, devolver: true, mensaje_id, tipo: 'ingreso', monto, moneda: 'USD', detalle, creado_por: 'nico', created_at: t(min), en_lebane: false, anulado: false, confirmado: true, confirmado_por: 'nico', confirmado_at: t(min) },
+  ]
   const mensajes = [
     m(1, 1, 'ali', 'Saldo inicial de la caja: US$ 15.000', 60 * 26),
     m(2, 1, 'pili', 'Nico, mañana viene Gómez a dejar la cuota de la unidad 3B', 60 * 25),
@@ -84,12 +89,16 @@ function demoSeed() {
     m(7, 1, 'nico', 'Salió US$ 1.200 · Volquetes', 5),
     m(8, 6, 'ali', 'Nico, esto queda entre nosotros: ¿cuánto le debemos al estudio por los honorarios?', 60 * 19),
     m(9, 6, 'nico', 'Son US$ 600, te lo paso la semana que viene', 60 * 18),
+    m(10, 100, 'pili', 'Nico, el plomero de Mendoza lo pagamos con plata de Arribeños que no hay en Mendoza', 60 * 3),
+    m(11, 100, 'nico', 'Préstamo: Arribeños → Mendoza US$ 2.500 · Pago plomero (hay que devolverlo)', 60 * 3 - 5),
   ]
   const mov = (id, mensaje_id, tipo, monto, detalle, por, min, extra = {}) => ({ id, obra_id: 1, mensaje_id, tipo, monto, moneda: 'USD', detalle, creado_por: por, created_at: t(min), en_lebane: false, anulado: false, confirmado: true, confirmado_por: 'ali', confirmado_at: t(min), ...extra })
   const movimientos = [
     mov(1, 1, 'ingreso', 15000, 'Saldo inicial', 'ali', 60 * 26 - 1, { en_lebane: true, ajuste: true }),
     mov(2, 3, 'ingreso', 2000, 'Cuota Gómez 3B', 'ali', 85),
     mov(3, 7, 'egreso', 1200, 'Volquetes', 'nico', 5, { confirmado: false, confirmado_por: null, confirmado_at: null }),
+    ...tr(4, 11, 1, 2, 2500, 'Pago plomero', 60 * 3 - 5),
+    { ...mov(6, 6, 'ingreso', 5000, 'Reserva', 'ali', 199), obra_id: 2 },
   ]
   return { perfiles, obras, obraMiembros, chats, chatMiembros, mensajes, movimientos }
 }
@@ -110,7 +119,7 @@ function demoVista() {
   const admin = user.rol === 'admin'
   const misObras = new Set(db.obraMiembros.filter((m) => admin || m.perfil_id === uid).map((m) => m.obra_id))
   const parcial = { user, chats: db.chats, chatMiembros: db.chatMiembros }
-  const chats = db.chats.filter((c) => misObras.has(c.obra_id) && chatsVisibles(parcial, c.obra_id).includes(c))
+  const chats = db.chats.filter((c) => c.tipo === 'entre_obras' || (misObras.has(c.obra_id) && chatsVisibles(parcial, c.obra_id).includes(c)))
   const chatIds = new Set(chats.map((c) => c.id))
   set({
     user,
@@ -159,6 +168,19 @@ const demo = {
   async enviarMovimiento(chat, texto, mov) {
     const msg = await this.enviarMensaje(chat, texto)
     await this.crearMovimiento({ ...mov, obra_id: chat.obra_id, mensaje_id: msg.id, confirmado: false })
+  },
+  // Préstamo / transferencia entre obras: sale de una caja y entra en la otra (queda por aplicar)
+  async enviarTransferencia(chat, texto, { origen, destino, monto, moneda, detalle, devolver }) {
+    const msg = await this.enviarMensaje(chat, texto)
+    const base = { mensaje_id: msg.id, monto, moneda, detalle, devolver, confirmado: false }
+    await this.crearMovimiento({ ...base, obra_id: origen, contra_obra_id: destino, tipo: 'egreso' })
+    await this.crearMovimiento({ ...base, obra_id: destino, contra_obra_id: origen, tipo: 'ingreso' })
+  },
+  // Aplica (o anula) todos los movimientos de un mensaje juntos (ej. las dos patas de un préstamo)
+  async actualizarDeMensaje(mensajeId, patch) {
+    for (const m of state.movimientos.filter((x) => x.mensaje_id === mensajeId && !x.anulado && !(patch.confirmado && x.confirmado))) {
+      await this.actualizarMovimiento(m.id, patch)
+    }
   },
   // "Contar la caja": se carga cuánto hay de verdad y se guarda la diferencia como ajuste, ya aplicado
   async ajustarCaja(chat, texto, mov) {
@@ -287,6 +309,19 @@ const remoto = {
     const msg = await this.enviarMensaje(chat, texto)
     await this.crearMovimiento({ ...mov, obra_id: chat.obra_id, mensaje_id: msg.id, confirmado: false })
   },
+  // Préstamo / transferencia entre obras: sale de una caja y entra en la otra (queda por aplicar)
+  async enviarTransferencia(chat, texto, { origen, destino, monto, moneda, detalle, devolver }) {
+    const msg = await this.enviarMensaje(chat, texto)
+    const base = { mensaje_id: msg.id, monto, moneda, detalle, devolver, confirmado: false }
+    await this.crearMovimiento({ ...base, obra_id: origen, contra_obra_id: destino, tipo: 'egreso' })
+    await this.crearMovimiento({ ...base, obra_id: destino, contra_obra_id: origen, tipo: 'ingreso' })
+  },
+  // Aplica (o anula) todos los movimientos de un mensaje juntos (ej. las dos patas de un préstamo)
+  async actualizarDeMensaje(mensajeId, patch) {
+    for (const m of state.movimientos.filter((x) => x.mensaje_id === mensajeId && !x.anulado && !(patch.confirmado && x.confirmado))) {
+      await this.actualizarMovimiento(m.id, patch)
+    }
+  },
   // "Contar la caja": se carga cuánto hay de verdad y se guarda la diferencia como ajuste, ya aplicado
   async ajustarCaja(chat, texto, mov) {
     const msg = await this.enviarMensaje(chat, texto)
@@ -325,3 +360,23 @@ const remoto = {
 }
 
 export const api = modo === 'supabase' ? remoto : demo
+
+// Cuánto se deben las obras entre sí (solo préstamos marcados "hay que devolver")
+// Devuelve [{ debe, a, moneda, monto }]: la obra "debe" le tiene que devolver a la obra "a"
+export function deudasEntreObras(movimientos) {
+  const neto = {}
+  for (const m of movimientos) {
+    if (!m.contra_obra_id || !m.devolver || !m.confirmado || m.anulado || m.tipo !== 'egreso') continue
+    // m.obra_id prestó a m.contra_obra_id
+    const [x, y] = [m.obra_id, m.contra_obra_id].sort((a, b) => a - b)
+    const k = `${x}-${y}-${m.moneda}`
+    neto[k] = (neto[k] || 0) + (m.obra_id === x ? Number(m.monto) : -Number(m.monto))
+  }
+  return Object.entries(neto)
+    .filter(([, v]) => Math.abs(v) > 0.001)
+    .map(([k, v]) => {
+      const [x, y, moneda] = k.split('-')
+      // v > 0: x le prestó a y, entonces y le debe a x
+      return v > 0 ? { debe: Number(y), a: Number(x), moneda, monto: v } : { debe: Number(x), a: Number(y), moneda, monto: -v }
+    })
+}

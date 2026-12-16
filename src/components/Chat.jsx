@@ -13,23 +13,40 @@ function ChipMovimiento({ m }) {
   )
 }
 
+function ChipTransferencia({ m, obras }) {
+  const n = (id) => obras.find((o) => o.id === id)?.nombre ?? '?'
+  const estado = m.anulado ? ' · anulado' : m.confirmado ? ' · en caja' : ' · por aplicar'
+  return (
+    <div className={`chip transferencia${m.anulado ? ' anulado' : ''}${!m.confirmado && !m.anulado ? ' por-aplicar' : ''}`}>
+      🔁 {n(m.obra_id)} → {n(m.contra_obra_id)} {plata(m.monto, m.moneda)}{estado}
+      {m.devolver && !m.anulado && ' · a devolver'}
+    </div>
+  )
+}
+
 // Botón grande dentro del mensaje para aplicar un movimiento pendiente a la caja
-function Aplicar({ m, movimientos, perfiles }) {
+function Aplicar({ m, grupo, movimientos, perfiles, obras }) {
   const [cancelando, setCancelando] = useState(false)
   const [error, setError] = useState('')
-  const actual = saldos(movimientos, m.obra_id)[m.moneda]
-  const despues = actual + (m.tipo === 'ingreso' ? Number(m.monto) : -Number(m.monto))
+  const patas = (grupo && grupo.length ? grupo : [m]).filter((x) => !x.anulado)
+  const varias = patas.length > 1
+  const quedaEn = (x) => saldos(movimientos, x.obra_id)[x.moneda] + (x.tipo === 'ingreso' ? Number(x.monto) : -Number(x.monto))
   const hacer = async (patch) => {
     setError('')
-    try { await api.actualizarMovimiento(m.id, patch) } catch (e) { setError(e.message || 'No se pudo') }
+    try {
+      if (m.mensaje_id) await api.actualizarDeMensaje(m.mensaje_id, patch)
+      else await api.actualizarMovimiento(m.id, patch)
+    } catch (e) { setError(e.message || 'No se pudo') }
   }
   if (m.anulado) return <div className="estado-mov">Anulado por {perfiles[m.anulado_por]?.nombre ?? '?'}</div>
   if (m.confirmado) return <div className="estado-mov ok">✓ Aplicado a la caja por {perfiles[m.confirmado_por]?.nombre ?? '?'}</div>
   return (
     <div className="aplicar" onClick={(e) => e.stopPropagation()}>
       <button className="btn btn-aplicar" onClick={() => hacer({ confirmado: true })}>
-        Aplicar a la caja
-        <small>Queda en {plata(despues, m.moneda)}</small>
+        {varias ? 'Aplicar en las dos cajas' : 'Aplicar a la caja'}
+        {patas.map((x) => (
+          <small key={x.id}>{varias ? `${obras.find((o) => o.id === x.obra_id)?.nombre}: ` : ''}queda en {plata(quedaEn(x), x.moneda)}</small>
+        ))}
       </button>
       {cancelando ? (
         <span className="confirmar">¿Cancelar este movimiento?
@@ -45,7 +62,7 @@ function Aplicar({ m, movimientos, perfiles }) {
 }
 
 export default function Chat({ chat, movs, onMarcar, onNuevo }) {
-  const { mensajes, perfiles, user, movimientos } = useStore()
+  const { mensajes, perfiles, user, movimientos, obras } = useStore()
   const [texto, setTexto] = useState('')
   const [abierto, setAbierto] = useState(null) // id del mensaje con menú abierto
   const [error, setError] = useState('')
@@ -102,11 +119,13 @@ export default function Chat({ chat, movs, onMarcar, onNuevo }) {
               >
                 {!mio && <div className="autor">{perfiles[m.autor_id]?.nombre ?? '?'}</div>}
                 <div className="texto">{m.texto}</div>
-                {asociados.map((v) => <ChipMovimiento key={v.id} m={v} />)}
-                {principal && <Aplicar m={principal} movimientos={movimientos} perfiles={perfiles} />}
+                {asociados.some((v) => v.contra_obra_id)
+                  ? asociados.filter((v) => v.tipo === 'egreso').map((v) => <ChipTransferencia key={v.id} m={v} obras={obras} />)
+                  : asociados.map((v) => <ChipMovimiento key={v.id} m={v} />)}
+                {principal && <Aplicar m={principal} grupo={asociados} movimientos={movimientos} perfiles={perfiles} obras={obras} />}
                 <div className="hora">{hora(m.created_at)}</div>
               </div>
-              {abierto === m.id && !activo && (
+              {abierto === m.id && !activo && onMarcar && (
                 <div className="menu-mensaje">
                   <button className="btn" onClick={() => { setAbierto(null); onMarcar(m) }}>💵 Aplicar a la caja</button>
                 </div>

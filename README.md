@@ -9,6 +9,8 @@ App para llevar la plata física que hay en la escribanía, por obra.
 - Los movimientos no se borran ni se editan: se **anulan** (queda registro de quién y cuándo).
 - El movimiento se manda **al chat** con el botón **$** y queda "por aplicar" hasta que alguien toca **Aplicar a la caja**.
 - Dentro de cada obra hay un chat **General** y se pueden crear **chats privados** entre algunos integrantes.
+- Chat **Entre obras** para préstamos y devoluciones entre proyectos: mueve la plata de una caja a otra y lleva la cuenta de cuánto le debe cada obra a otra (con botón Devolver).
+- Se puede **cargar a mano el total real** de cada caja (saldo inicial o ajuste después de contarla).
 - Cualquiera puede **crear su cuenta** desde el link; queda esperando hasta que la admin la **aprueba** en *Equipo* y elige a qué obras entra. Cada persona ve solo sus obras.
 - Se instala en el celular desde el navegador ("Agregar a pantalla de inicio").
 

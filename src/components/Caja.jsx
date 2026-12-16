@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { api, useStore } from '../lib/store'
 import { fechaCorta, plata, saldos } from '../lib/format'
+import Deudas from './Deudas'
 
 export default function Caja({ obra, movs, onNuevo, onAjuste }) {
-  const { perfiles, mensajes } = useStore()
+  const { perfiles, mensajes, obras } = useStore()
   const [filtro, setFiltro] = useState('todos')
   const [anulando, setAnulando] = useState(null)
   const [error, setError] = useState('')
@@ -24,6 +25,10 @@ export default function Caja({ obra, movs, onNuevo, onAjuste }) {
     .slice()
     .reverse()
 
+  async function aplicarGrupo(m) {
+    setError('')
+    try { await api.actualizarDeMensaje(m.mensaje_id, { confirmado: true }) } catch (e) { setError(e.message || 'No se pudo guardar') }
+  }
   async function cambiar(id, patch) {
     setError('')
     try { await api.actualizarMovimiento(id, patch) } catch (e) { setError(e.message || 'No se pudo guardar') }
@@ -43,6 +48,8 @@ export default function Caja({ obra, movs, onNuevo, onAjuste }) {
           </div>
         )}
       </div>
+
+      <Deudas obraId={obra.id} />
 
       {!vivos.some((m) => m.confirmado) ? (
         <button className="tarjeta arrancar" onClick={onAjuste}>
@@ -70,6 +77,7 @@ export default function Caja({ obra, movs, onNuevo, onAjuste }) {
             <li key={m.id} className={'mov ' + m.tipo + (m.anulado ? ' anulado' : '')}>
               <div className="mov-linea">
                 <span className="mov-monto">{m.tipo === 'ingreso' ? '+' : '−'} {plata(m.monto, m.moneda)}
+                  {m.contra_obra_id && <span className="badge transf">{m.tipo === 'egreso' ? '→ ' : '← '}{obras.find((o) => o.id === m.contra_obra_id)?.nombre}</span>}
                   {m.ajuste && <span className="badge ajuste">{m.detalle === 'Saldo inicial' ? 'saldo inicial' : 'ajuste'}</span>}
                 </span>
                 {!m.anulado && m.confirmado && <span className="mov-corrido">Caja: {plata(corrido[m.id], m.moneda)}</span>}
@@ -87,8 +95,10 @@ export default function Caja({ obra, movs, onNuevo, onAjuste }) {
               </div>
               {!m.anulado && !m.confirmado && (
                 <div className="mov-acciones">
-                  <button className="btn" onClick={() => cambiar(m.id, { confirmado: true })}>Aplicar a la caja</button>
-                  <a className="link" href={`#obra-${obra.id}`}>Ver en el chat</a>
+                  <button className="btn" onClick={() => (m.contra_obra_id ? aplicarGrupo(m) : cambiar(m.id, { confirmado: true }))}>
+                    {m.contra_obra_id ? 'Aplicar en las dos cajas' : 'Aplicar a la caja'}
+                  </button>
+                  <a className="link" href={m.contra_obra_id ? '#entre-obras' : `#obra-${obra.id}`}>Ver en el chat</a>
                 </div>
               )}
               {!m.anulado && m.confirmado && (

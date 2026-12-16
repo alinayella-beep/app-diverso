@@ -32,13 +32,14 @@ create table if not exists public.obra_miembros (
 -- Chats de cada obra: uno "general" (todos los integrantes) y privados (solo los elegidos)
 create table if not exists public.chats (
   id bigint generated always as identity primary key,
-  obra_id bigint not null references public.obras on delete cascade,
-  tipo text not null check (tipo in ('general', 'privado')),
+  obra_id bigint references public.obras on delete cascade, -- vacío en el chat "Entre obras"
+  tipo text not null check (tipo in ('general', 'privado', 'entre_obras')),
   nombre text,
   creado_por uuid references public.perfiles default auth.uid(),
   created_at timestamptz not null default now()
 );
 create unique index if not exists un_general_por_obra on public.chats (obra_id) where tipo = 'general';
+create unique index if not exists un_entre_obras on public.chats (tipo) where tipo = 'entre_obras';
 
 create table if not exists public.chat_miembros (
   chat_id bigint not null references public.chats on delete cascade,
@@ -49,7 +50,7 @@ create table if not exists public.chat_miembros (
 create table if not exists public.mensajes (
   id bigint generated always as identity primary key,
   chat_id bigint not null references public.chats on delete cascade,
-  obra_id bigint not null references public.obras on delete cascade,
+  obra_id bigint references public.obras on delete cascade,
   autor_id uuid not null default auth.uid() references public.perfiles,
   texto text not null check (length(texto) between 1 and 4000),
   created_at timestamptz not null default now()
@@ -73,6 +74,9 @@ create table if not exists public.movimientos (
   en_lebane boolean not null default false,
   -- true = ajuste/saldo inicial cargado a mano contando la plata
   ajuste boolean not null default false,
+  -- préstamos/transferencias entre obras: la otra obra y si hay que devolverlo
+  contra_obra_id bigint references public.obras,
+  devolver boolean not null default false,
   anulado boolean not null default false,
   anulado_por uuid references public.perfiles,
   anulado_at timestamptz
@@ -99,10 +103,12 @@ $$;
 create or replace function public.ve_chat(c bigint) returns boolean
 language sql stable security definer set search_path = public as $$
   select exists (
-    select 1 from chats ch where ch.id = c and public.en_obra(ch.obra_id) and (
-      ch.tipo = 'general'
-      or ch.creado_por = auth.uid()
-      or exists (select 1 from chat_miembros cm where cm.chat_id = ch.id and cm.perfil_id = auth.uid())))
+    select 1 from chats ch where ch.id = c and (
+      (ch.tipo = 'entre_obras' and public.es_activo())
+      or (public.en_obra(ch.obra_id) and (
+        ch.tipo = 'general'
+        or ch.creado_por = auth.uid()
+        or exists (select 1 from chat_miembros cm where cm.chat_id = ch.id and cm.perfil_id = auth.uid())))))
 $$;
 
 -- ---------- Cuentas nuevas ----------
@@ -242,7 +248,7 @@ create policy "mensajes ver" on public.mensajes for select to authenticated usin
 drop policy if exists "mensajes mandar" on public.mensajes;
 create policy "mensajes mandar" on public.mensajes for insert to authenticated
   with check (autor_id = auth.uid() and public.ve_chat(chat_id)
-    and obra_id = (select obra_id from public.chats where id = chat_id));
+    and obra_id is not distinct from (select obra_id from public.chats where id = chat_id));
 
 drop policy if exists "movimientos ver" on public.movimientos;
 create policy "movimientos ver" on public.movimientos for select to authenticated using (public.en_obra(obra_id));
@@ -259,6 +265,10 @@ do $$ begin alter publication supabase_realtime add table public.movimientos; ex
 do $$ begin alter publication supabase_realtime add table public.chats; exception when duplicate_object then null; end $$;
 do $$ begin alter publication supabase_realtime add table public.chat_miembros; exception when duplicate_object then null; end $$;
 do $$ begin alter publication supabase_realtime add table public.perfiles; exception when duplicate_object then null; end $$;
+
+-- ---------- Chat "Entre obras" (uno solo para todos) ----------
+insert into public.chats (obra_id, tipo, nombre) values (null, 'entre_obras', 'Entre obras')
+on conflict do nothing;
 
 -- ---------- Obras iniciales ----------
 insert into public.obras (nombre, orden) values
