@@ -1,0 +1,99 @@
+import { useState } from 'react'
+import { api, useStore } from '../lib/store'
+import { fechaCorta, plata, saldos } from '../lib/format'
+
+export default function Caja({ obra, movs, onNuevo }) {
+  const { perfiles, mensajes } = useStore()
+  const [filtro, setFiltro] = useState('todos')
+  const [anulando, setAnulando] = useState(null)
+  const [error, setError] = useState('')
+  const vivos = movs.filter((m) => !m.anulado)
+  const s = saldos(vivos, obra.id)
+  const hayArs = vivos.some((m) => m.moneda === 'ARS')
+
+  // Saldo corrido (cómo quedó la caja después de cada movimiento)
+  const corrido = {}
+  const acum = { USD: 0, ARS: 0 }
+  for (const m of movs) {
+    if (!m.anulado) acum[m.moneda] += m.tipo === 'ingreso' ? Number(m.monto) : -Number(m.monto)
+    corrido[m.id] = acum[m.moneda]
+  }
+
+  const lista = movs
+    .filter((m) => filtro === 'todos' || (!m.anulado && !m.en_lebane))
+    .slice()
+    .reverse()
+
+  async function cambiar(id, patch) {
+    setError('')
+    try { await api.actualizarMovimiento(id, patch) } catch (e) { setError(e.message || 'No se pudo guardar') }
+  }
+
+  return (
+    <div className="caja">
+      <div className="tarjetas">
+        <div className="tarjeta oscura">
+          <div className="kicker">Dólares en caja</div>
+          <div className={'cifra' + (s.USD < 0 ? ' negativo' : '')}>{plata(s.USD, 'USD')}</div>
+        </div>
+        {hayArs && (
+          <div className="tarjeta">
+            <div className="kicker">Pesos en caja</div>
+            <div className={'cifra' + (s.ARS < 0 ? ' negativo' : '')}>{plata(s.ARS, 'ARS')}</div>
+          </div>
+        )}
+      </div>
+
+      <div className="caja-acciones">
+        <div className="toggle chico">
+          <button className={filtro === 'todos' ? 'on' : ''} onClick={() => setFiltro('todos')}>Todos</button>
+          <button className={filtro === 'pendientes' ? 'on' : ''} onClick={() => setFiltro('pendientes')}>Sin pasar a Lebané</button>
+        </div>
+        <button className="btn" onClick={onNuevo}>+ Movimiento</button>
+      </div>
+      {error && <div className="error">{error}</div>}
+
+      {lista.length === 0 && <div className="vacio">{filtro === 'todos' ? 'Todavía no hay movimientos. Marcá un mensaje del chat o tocá "+ Movimiento".' : 'Todo pasado a Lebané 👌'}</div>}
+
+      <ul className="movs">
+        {lista.map((m) => {
+          const msg = m.mensaje_id && mensajes.find((x) => x.id === m.mensaje_id)
+          return (
+            <li key={m.id} className={'mov ' + m.tipo + (m.anulado ? ' anulado' : '')}>
+              <div className="mov-linea">
+                <span className="mov-monto">{m.tipo === 'ingreso' ? '+' : '−'} {plata(m.monto, m.moneda)}</span>
+                {!m.anulado && <span className="mov-corrido">Caja: {plata(corrido[m.id], m.moneda)}</span>}
+                {m.anulado && <span className="mov-corrido">ANULADO</span>}
+              </div>
+              <div className="mov-detalle">
+                {m.detalle || (msg ? `"${msg.texto}"` : 'Sin detalle')}
+              </div>
+              <div className="mov-meta">
+                {fechaCorta(m.created_at)} · cargó {perfiles[m.creado_por]?.nombre ?? '?'}
+                {msg && m.detalle && <> · mensaje de {perfiles[msg.autor_id]?.nombre}</>}
+                {m.anulado && m.anulado_por && <> · anuló {perfiles[m.anulado_por]?.nombre}</>}
+              </div>
+              {!m.anulado && (
+                <div className="mov-acciones">
+                  <label className="check">
+                    <input type="checkbox" checked={m.en_lebane} onChange={(e) => cambiar(m.id, { en_lebane: e.target.checked })} />
+                    Ya cargado en Lebané
+                  </label>
+                  {anulando === m.id ? (
+                    <span className="confirmar">
+                      ¿Anular?
+                      <button className="link peligro" onClick={() => { setAnulando(null); cambiar(m.id, { anulado: true }) }}>Sí, anular</button>
+                      <button className="link" onClick={() => setAnulando(null)}>No</button>
+                    </span>
+                  ) : (
+                    <button className="link" onClick={() => setAnulando(m.id)}>Anular</button>
+                  )}
+                </div>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+    </div>
+  )
+}

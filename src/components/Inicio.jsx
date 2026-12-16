@@ -1,0 +1,58 @@
+import { api, modo, useStore } from '../lib/store'
+import { saldos, hora, dia } from '../lib/format'
+import Saldo from './Saldo'
+import logo from '../assets/logo.png'
+
+export default function Inicio() {
+  const { obras, mensajes, movimientos, perfiles, user } = useStore()
+  const total = saldos(movimientos)
+  const hayArs = movimientos.some((m) => m.moneda === 'ARS' && !m.anulado)
+
+  return (
+    <div className="pantalla">
+      <header className="top">
+        <img src={logo} alt="" className="top-logo" />
+        <div className="top-titulo">Caja escribanía</div>
+        <button className="link" onClick={() => api.logout()}>{user.nombre} · Salir</button>
+      </header>
+
+      <section className="total-general">
+        <div className="kicker">Total en escribanía (todas las obras)</div>
+        <Saldo saldos={total} mostrarArs={hayArs} grande />
+      </section>
+
+      <ul className="lista-obras">
+        {obras.map((o) => {
+          const ms = mensajes.filter((m) => m.obra_id === o.id)
+          const ultimo = ms[ms.length - 1]
+          const movs = movimientos.filter((m) => m.obra_id === o.id && !m.anulado)
+          const pendientes = movs.filter((m) => !m.en_lebane).length
+          return (
+            <li key={o.id}>
+              <a href={`#/obra/${o.id}`} className="fila-obra">
+                <div className="avatar-obra">{o.nombre.slice(0, 2).toUpperCase()}</div>
+                <div className="fila-centro">
+                  <div className="fila-nombre">{o.nombre}</div>
+                  <div className="fila-preview">
+                    {ultimo ? `${perfiles[ultimo.autor_id]?.nombre ?? '?'}: ${ultimo.texto}` : 'Sin mensajes todavía'}
+                  </div>
+                </div>
+                <div className="fila-derecha">
+                  <Saldo saldos={saldos(movs, o.id)} mostrarArs={movs.some((m) => m.moneda === 'ARS')} />
+                  <div className="fila-meta">
+                    {pendientes > 0 && <span className="badge" title="Movimientos sin pasar a Lebané">{pendientes} sin Lebané</span>}
+                    {ultimo && <span className="hora">{dia(ultimo.created_at) === 'Hoy' ? hora(ultimo.created_at) : dia(ultimo.created_at)}</span>}
+                  </div>
+                </div>
+              </a>
+            </li>
+          )
+        })}
+      </ul>
+
+      {modo === 'demo' && (
+        <button className="link centrado" onClick={() => api.reiniciarDemo()}>Borrar datos de prueba y empezar de nuevo</button>
+      )}
+    </div>
+  )
+}
