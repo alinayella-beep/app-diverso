@@ -16,16 +16,16 @@ export default function Obra({ obra, tab }) {
   return (
     <div className="pantalla obra">
       <header className="top top-obra">
-        <a href="#/" className="atras" aria-label="Volver">‹</a>
+        <a href="#inicio" className="atras" aria-label="Volver">‹</a>
         <div className="top-titulo">{obra.nombre}</div>
-        <a href={`#/obra/${obra.id}/caja`} className="top-saldo" title="Ver caja">
+        <a href={`#obra-${obra.id}-caja`} className="top-saldo" title="Ver caja">
           <div className="kicker">Caja</div>
           <Saldo saldos={saldos(vivos, obra.id)} mostrarArs={vivos.some((m) => m.moneda === 'ARS')} />
         </a>
       </header>
       <nav className="tabs">
-        <a href={`#/obra/${obra.id}`} className={tab === 'chat' ? 'activo' : ''}>Chat</a>
-        <a href={`#/obra/${obra.id}/caja`} className={tab === 'caja' ? 'activo' : ''}>
+        <a href={`#obra-${obra.id}`} className={tab === 'chat' ? 'activo' : ''}>Chat</a>
+        <a href={`#obra-${obra.id}-caja`} className={tab === 'caja' ? 'activo' : ''}>
           Caja {pendientes > 0 && <span className="badge">{pendientes} sin Lebané</span>}
         </a>
       </nav>

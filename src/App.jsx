@@ -7,8 +7,8 @@ import Obra from './components/Obra'
 // Rutas simples con # para que el botón "atrás" del celular funcione
 function useRuta() {
   const leer = () => {
-    const [, seccion, id, tab] = window.location.hash.split('/')
-    return seccion === 'obra' ? { obraId: Number(id), tab: tab || 'chat' } : {}
+    const m = window.location.hash.match(/^#obra-(\d+)(-caja)?$/)
+    return m ? { obraId: Number(m[1]), tab: m[2] ? 'caja' : 'chat' } : {}
   }
   const [ruta, setRuta] = useState(leer)
   useEffect(() => {

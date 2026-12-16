@@ -29,7 +29,7 @@ export default function Inicio() {
           const pendientes = movs.filter((m) => !m.en_lebane).length
           return (
             <li key={o.id}>
-              <a href={`#/obra/${o.id}`} className="fila-obra">
+              <a href={`#obra-${o.id}`} className="fila-obra">
                 <div className="avatar-obra">{o.nombre.slice(0, 2).toUpperCase()}</div>
                 <div className="fila-centro">
                   <div className="fila-nombre">{o.nombre}</div>

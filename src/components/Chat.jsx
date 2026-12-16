@@ -69,7 +69,7 @@ export default function Chat({ obra, movs, onMarcar }) {
               {abierto === m.id && (
                 <div className="menu-mensaje">
                   {activo ? (
-                    <a href={`#/obra/${obra.id}/caja`}>Ver en la caja</a>
+                    <a href={`#obra-${obra.id}-caja`}>Ver en la caja</a>
                   ) : (
                     <button className="btn" onClick={() => { setAbierto(null); onMarcar(m) }}>💵 Marcar como movimiento de caja</button>
                   )}
