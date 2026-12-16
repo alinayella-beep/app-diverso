@@ -4,15 +4,26 @@ import Saldo from './Saldo'
 import logo from '../assets/logo.png'
 
 export default function Inicio() {
-  const { obras, mensajes, movimientos, perfiles, user } = useStore()
+  const s = useStore()
+  const { obras, mensajes, movimientos, perfiles, user, chats } = s
+  const chatPriv = (m) => {
+    const c = chats.find((x) => x.id === m.chat_id)
+    return c && c.tipo === 'privado' ? '🔒 ' : ''
+  }
   const total = saldos(movimientos)
-  const hayArs = movimientos.some((m) => m.moneda === 'ARS' && !m.anulado)
+  const hayArs = movimientos.some((m) => m.moneda === 'ARS' && !m.anulado && m.confirmado)
+  const pendientesAprobar = Object.values(perfiles).filter((p) => p.estado === 'pendiente').length
 
   return (
     <div className="pantalla">
       <header className="top">
         <img src={logo} alt="" className="top-logo" />
         <div className="top-titulo">Caja escribanía</div>
+        {user.rol === 'admin' && (
+          <a href="#equipo" className="btn-equipo">
+            Equipo{pendientesAprobar > 0 && <span className="badge pendiente">{pendientesAprobar}</span>}
+          </a>
+        )}
         <button className="link" onClick={() => api.logout()}>{user.nombre} · Salir</button>
       </header>
 
@@ -35,7 +46,7 @@ export default function Inicio() {
                 <div className="fila-centro">
                   <div className="fila-nombre">{o.nombre}</div>
                   <div className="fila-preview">
-                    {ultimo ? `${perfiles[ultimo.autor_id]?.nombre ?? '?'}: ${ultimo.texto}` : 'Sin mensajes todavía'}
+                    {ultimo ? `${chatPriv(ultimo)}${perfiles[ultimo.autor_id]?.nombre ?? '?'}: ${ultimo.texto}` : 'Sin mensajes todavía'}
                   </div>
                 </div>
                 <div className="fila-derecha">

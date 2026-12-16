@@ -1,13 +1,16 @@
 -- =============================================================
 -- App DIVERSO: caja por obra
--- Pegar TODO este archivo en Supabase > SQL Editor > Run (una sola vez)
+-- Pegar TODO este archivo en Supabase > SQL Editor > Run (una sola vez, con la base vacía)
+-- La PRIMERA persona que se cree una cuenta queda como administradora (Ali).
 -- =============================================================
 
--- Personas del equipo (se crea solo una fila por cada usuario que agregues)
+-- ---------- Tablas ----------
 create table if not exists public.perfiles (
   id uuid primary key references auth.users on delete cascade,
   nombre text not null,
-  rol text not null default 'miembro',
+  email text,
+  rol text not null default 'miembro' check (rol in ('admin', 'miembro')),
+  estado text not null default 'pendiente' check (estado in ('pendiente', 'activo', 'bloqueado')),
   created_at timestamptz not null default now()
 );
 
@@ -19,14 +22,39 @@ create table if not exists public.obras (
   created_at timestamptz not null default now()
 );
 
+-- Quién participa de cada obra
+create table if not exists public.obra_miembros (
+  obra_id bigint not null references public.obras on delete cascade,
+  perfil_id uuid not null references public.perfiles on delete cascade,
+  primary key (obra_id, perfil_id)
+);
+
+-- Chats de cada obra: uno "general" (todos los integrantes) y privados (solo los elegidos)
+create table if not exists public.chats (
+  id bigint generated always as identity primary key,
+  obra_id bigint not null references public.obras on delete cascade,
+  tipo text not null check (tipo in ('general', 'privado')),
+  nombre text,
+  creado_por uuid references public.perfiles default auth.uid(),
+  created_at timestamptz not null default now()
+);
+create unique index if not exists un_general_por_obra on public.chats (obra_id) where tipo = 'general';
+
+create table if not exists public.chat_miembros (
+  chat_id bigint not null references public.chats on delete cascade,
+  perfil_id uuid not null references public.perfiles on delete cascade,
+  primary key (chat_id, perfil_id)
+);
+
 create table if not exists public.mensajes (
   id bigint generated always as identity primary key,
+  chat_id bigint not null references public.chats on delete cascade,
   obra_id bigint not null references public.obras on delete cascade,
   autor_id uuid not null default auth.uid() references public.perfiles,
   texto text not null check (length(texto) between 1 and 4000),
   created_at timestamptz not null default now()
 );
-create index if not exists mensajes_obra_idx on public.mensajes (obra_id, created_at);
+create index if not exists mensajes_chat_idx on public.mensajes (chat_id, created_at);
 
 create table if not exists public.movimientos (
   id bigint generated always as identity primary key,
@@ -49,44 +77,81 @@ create table if not exists public.movimientos (
 );
 create index if not exists movimientos_obra_idx on public.movimientos (obra_id, created_at);
 
--- Cuando agregás un usuario en Authentication, se le crea su perfil.
--- El nombre sale de "nombre" en los metadatos o, si no hay, de la parte antes de la @ del mail.
+-- ---------- Funciones de permisos ----------
+create or replace function public.es_activo() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from perfiles where id = auth.uid() and estado = 'activo')
+$$;
+
+create or replace function public.es_admin() returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (select 1 from perfiles where id = auth.uid() and estado = 'activo' and rol = 'admin')
+$$;
+
+create or replace function public.en_obra(o bigint) returns boolean
+language sql stable security definer set search_path = public as $$
+  select public.es_admin() or (public.es_activo() and exists (
+    select 1 from obra_miembros where obra_id = o and perfil_id = auth.uid()))
+$$;
+
+create or replace function public.ve_chat(c bigint) returns boolean
+language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from chats ch where ch.id = c and public.en_obra(ch.obra_id) and (
+      ch.tipo = 'general'
+      or ch.creado_por = auth.uid()
+      or exists (select 1 from chat_miembros cm where cm.chat_id = ch.id and cm.perfil_id = auth.uid())))
+$$;
+
+-- ---------- Cuentas nuevas ----------
+-- Al crearse una cuenta se crea su perfil "pendiente". La primera cuenta queda admin y activa.
 create or replace function public.crear_perfil()
 returns trigger language plpgsql security definer set search_path = public as $$
+declare primero boolean;
 begin
-  insert into public.perfiles (id, nombre)
-  values (new.id, coalesce(new.raw_user_meta_data->>'nombre', initcap(split_part(new.email, '@', 1))))
+  select not exists (select 1 from perfiles) into primero;
+  insert into perfiles (id, nombre, email, rol, estado)
+  values (
+    new.id,
+    coalesce(nullif(new.raw_user_meta_data->>'nombre', ''), initcap(split_part(new.email, '@', 1))),
+    new.email,
+    case when primero then 'admin' else 'miembro' end,
+    case when primero then 'activo' else 'pendiente' end)
   on conflict (id) do nothing;
+  if primero then
+    insert into obra_miembros (obra_id, perfil_id) select id, new.id from obras on conflict do nothing;
+  end if;
   return new;
 end $$;
-
 drop trigger if exists al_crear_usuario on auth.users;
 create trigger al_crear_usuario after insert on auth.users
   for each row execute function public.crear_perfil();
 
--- Seguridad: solo usuarios logueados ven y escriben. Nadie borra movimientos (se anulan).
-alter table public.perfiles enable row level security;
-alter table public.obras enable row level security;
-alter table public.mensajes enable row level security;
-alter table public.movimientos enable row level security;
+-- Cada obra nueva trae su chat general
+create or replace function public.crear_chat_general()
+returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  insert into chats (obra_id, tipo, nombre, creado_por) values (new.id, 'general', 'General', null);
+  return new;
+end $$;
+drop trigger if exists al_crear_obra on public.obras;
+create trigger al_crear_obra after insert on public.obras
+  for each row execute function public.crear_chat_general();
 
-drop policy if exists "ver perfiles" on public.perfiles;
-create policy "ver perfiles" on public.perfiles for select to authenticated using (true);
+-- Un miembro no puede cambiarse solo el rol o el estado (solo la admin)
+create or replace function public.proteger_perfil()
+returns trigger language plpgsql as $$
+begin
+  if (new.rol <> old.rol or new.estado <> old.estado) and not public.es_admin() then
+    raise exception 'Solo la administradora puede aprobar o cambiar permisos.';
+  end if;
+  return new;
+end $$;
+drop trigger if exists proteger_perfil on public.perfiles;
+create trigger proteger_perfil before update on public.perfiles
+  for each row execute function public.proteger_perfil();
 
-drop policy if exists "ver obras" on public.obras;
-create policy "ver obras" on public.obras for select to authenticated using (true);
-
-drop policy if exists "ver mensajes" on public.mensajes;
-create policy "ver mensajes" on public.mensajes for select to authenticated using (true);
-drop policy if exists "mandar mensajes" on public.mensajes;
-create policy "mandar mensajes" on public.mensajes for insert to authenticated with check (autor_id = auth.uid());
-
-drop policy if exists "ver movimientos" on public.movimientos;
-create policy "ver movimientos" on public.movimientos for select to authenticated using (true);
-drop policy if exists "crear movimientos" on public.movimientos;
-create policy "crear movimientos" on public.movimientos for insert to authenticated with check (creado_por = auth.uid());
-
--- Si se crea ya aplicado (al marcar un mensaje existente), queda registrado quién lo aplicó
+-- ---------- Movimientos: reglas ----------
 create or replace function public.al_crear_movimiento()
 returns trigger language plpgsql as $$
 begin
@@ -102,10 +167,8 @@ end $$;
 drop trigger if exists al_crear_movimiento on public.movimientos;
 create trigger al_crear_movimiento before insert on public.movimientos
   for each row execute function public.al_crear_movimiento();
-drop policy if exists "actualizar movimientos" on public.movimientos;
-create policy "actualizar movimientos" on public.movimientos for update to authenticated using (true) with check (true);
 
--- Que el monto/tipo/moneda no se puedan cambiar después de guardado: solo el tilde de Lebané o anularlo.
+-- Monto/tipo/moneda no se cambian: solo aplicar, tildar Lebané o anular
 create or replace function public.proteger_movimiento()
 returns trigger language plpgsql as $$
 begin
@@ -134,15 +197,68 @@ drop trigger if exists proteger_movimiento on public.movimientos;
 create trigger proteger_movimiento before update on public.movimientos
   for each row execute function public.proteger_movimiento();
 
--- Tiempo real (que los mensajes aparezcan solos, como en WhatsApp)
-do $$ begin
-  alter publication supabase_realtime add table public.mensajes;
-exception when duplicate_object then null; end $$;
-do $$ begin
-  alter publication supabase_realtime add table public.movimientos;
-exception when duplicate_object then null; end $$;
+-- ---------- Seguridad (quién ve y hace qué) ----------
+alter table public.perfiles enable row level security;
+alter table public.obras enable row level security;
+alter table public.obra_miembros enable row level security;
+alter table public.chats enable row level security;
+alter table public.chat_miembros enable row level security;
+alter table public.mensajes enable row level security;
+alter table public.movimientos enable row level security;
 
--- Obras iniciales
+drop policy if exists "perfiles ver" on public.perfiles;
+create policy "perfiles ver" on public.perfiles for select to authenticated
+  using (id = auth.uid() or public.es_activo());
+drop policy if exists "perfiles editar" on public.perfiles;
+create policy "perfiles editar" on public.perfiles for update to authenticated
+  using (id = auth.uid() or public.es_admin());
+
+drop policy if exists "obras ver" on public.obras;
+create policy "obras ver" on public.obras for select to authenticated using (public.en_obra(id));
+drop policy if exists "obras admin" on public.obras;
+create policy "obras admin" on public.obras for all to authenticated using (public.es_admin()) with check (public.es_admin());
+
+drop policy if exists "obra_miembros ver" on public.obra_miembros;
+create policy "obra_miembros ver" on public.obra_miembros for select to authenticated using (public.en_obra(obra_id));
+drop policy if exists "obra_miembros admin" on public.obra_miembros;
+create policy "obra_miembros admin" on public.obra_miembros for all to authenticated using (public.es_admin()) with check (public.es_admin());
+
+drop policy if exists "chats ver" on public.chats;
+create policy "chats ver" on public.chats for select to authenticated using (public.ve_chat(id));
+drop policy if exists "chats crear" on public.chats;
+create policy "chats crear" on public.chats for insert to authenticated
+  with check (tipo = 'privado' and creado_por = auth.uid() and public.en_obra(obra_id));
+
+drop policy if exists "chat_miembros ver" on public.chat_miembros;
+create policy "chat_miembros ver" on public.chat_miembros for select to authenticated using (public.ve_chat(chat_id));
+drop policy if exists "chat_miembros agregar" on public.chat_miembros;
+create policy "chat_miembros agregar" on public.chat_miembros for insert to authenticated
+  with check (exists (select 1 from public.chats c where c.id = chat_id and c.creado_por = auth.uid()));
+
+drop policy if exists "mensajes ver" on public.mensajes;
+create policy "mensajes ver" on public.mensajes for select to authenticated using (public.ve_chat(chat_id));
+drop policy if exists "mensajes mandar" on public.mensajes;
+create policy "mensajes mandar" on public.mensajes for insert to authenticated
+  with check (autor_id = auth.uid() and public.ve_chat(chat_id)
+    and obra_id = (select obra_id from public.chats where id = chat_id));
+
+drop policy if exists "movimientos ver" on public.movimientos;
+create policy "movimientos ver" on public.movimientos for select to authenticated using (public.en_obra(obra_id));
+drop policy if exists "movimientos crear" on public.movimientos;
+create policy "movimientos crear" on public.movimientos for insert to authenticated
+  with check (creado_por = auth.uid() and public.en_obra(obra_id));
+drop policy if exists "movimientos actualizar" on public.movimientos;
+create policy "movimientos actualizar" on public.movimientos for update to authenticated
+  using (public.en_obra(obra_id)) with check (public.en_obra(obra_id));
+
+-- ---------- Tiempo real ----------
+do $$ begin alter publication supabase_realtime add table public.mensajes; exception when duplicate_object then null; end $$;
+do $$ begin alter publication supabase_realtime add table public.movimientos; exception when duplicate_object then null; end $$;
+do $$ begin alter publication supabase_realtime add table public.chats; exception when duplicate_object then null; end $$;
+do $$ begin alter publication supabase_realtime add table public.chat_miembros; exception when duplicate_object then null; end $$;
+do $$ begin alter publication supabase_realtime add table public.perfiles; exception when duplicate_object then null; end $$;
+
+-- ---------- Obras iniciales ----------
 insert into public.obras (nombre, orden) values
   ('Arribeños', 1), ('Mendoza', 2), ('La Pampa', 3), ('Teodoro', 4), ('11 de Septiembre', 5)
 on conflict (nombre) do nothing;

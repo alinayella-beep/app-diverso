@@ -166,3 +166,37 @@ a { color: inherit; text-decoration: none; }
 .estado-mov { font-size: 12px; color: var(--gris); margin-top: 4px; }
 .estado-mov.ok { color: var(--verde); }
 .btn.plata { border-radius: 50%; width: 44px; height: 44px; padding: 0; font-size: 20px; background: var(--carbon); flex: none; }
+
+/* Chats privados */
+.chips-chats { display: flex; gap: 6px; overflow-x: auto; padding: 8px 10px; background: var(--crema); border-bottom: 1px solid var(--tostado); flex: none; }
+.chip-chat { flex: none; border: 1px solid var(--tostado); background: white; border-radius: 16px; padding: 6px 12px; font-size: 14px; white-space: nowrap; position: relative; }
+.chip-chat.on { background: var(--carbon); color: white; border-color: var(--carbon); }
+.chip-chat.nuevo { color: var(--naranja-osc); border-style: dashed; background: none; }
+.chip-chat .punto { position: absolute; top: 2px; right: 2px; width: 9px; height: 9px; border-radius: 50%; background: #e0a23b; }
+
+/* Login / cuentas */
+.login-tabs { width: 100%; max-width: 340px; margin-bottom: 14px; background: rgba(255,255,255,.1); }
+.login-tabs button { color: var(--tostado); }
+.login-tabs button.on { background: var(--naranja); color: white; }
+.aviso-ok { color: var(--verde); font-size: 14px; }
+.login .aviso-ok { color: #9fd8b3; }
+.link.claro { color: var(--tostado); }
+
+/* Equipo */
+.btn-equipo { margin-left: auto; color: white; border: 1px solid rgba(255,255,255,.3); border-radius: 16px; padding: 4px 10px; font-size: 13px; display: flex; gap: 5px; align-items: center; }
+.btn-equipo + .link { margin-left: 0; }
+.invitar p { margin: 6px 0; font-size: 14px; }
+.invitar .cita { font-size: 13px; }
+.btn.whatsapp { background: #25a35a; display: inline-block; }
+.subtitulo { font-family: var(--serif); font-weight: normal; margin: 22px 0 8px; }
+.personas { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.persona { background: white; border-radius: 10px; padding: 12px; }
+.persona.pendiente { outline: 2px dashed #e0a23b; }
+.persona.bloqueado { opacity: .6; }
+.persona-cabeza { display: flex; justify-content: space-between; align-items: center; }
+.persona-cabeza .badge { margin-left: 6px; }
+.obras-check { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.pill { border: 1px solid var(--tostado); border-radius: 16px; padding: 6px 12px; font-size: 14px; cursor: pointer; background: var(--crema); }
+.pill input { display: none; }
+.pill.on { background: var(--naranja); border-color: var(--naranja); color: white; }
+.persona-acciones { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-top: 8px; }

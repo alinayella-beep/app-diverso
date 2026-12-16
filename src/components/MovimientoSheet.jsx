@@ -3,7 +3,7 @@ import { api, useStore } from '../lib/store'
 import { sugerirMovimiento, parseNumero } from '../lib/parse'
 import { plata, saldos } from '../lib/format'
 
-export default function MovimientoSheet({ obra, mensaje, onClose }) {
+export default function MovimientoSheet({ obra, chat, mensaje, onClose }) {
   const { movimientos, perfiles } = useStore()
   const sug = sugerirMovimiento(mensaje?.texto) || {}
   const [tipo, setTipo] = useState(sug.tipo || null)
@@ -29,7 +29,7 @@ export default function MovimientoSheet({ obra, mensaje, onClose }) {
       } else {
         // Movimiento nuevo: se manda al chat y queda pendiente hasta que alguien lo aplique
         const texto = `${tipo === 'ingreso' ? 'Entró' : 'Salió'} ${plata(monto, moneda)}${det ? ' · ' + det : ''}`
-        await api.enviarMovimiento(obra.id, texto, { tipo, monto, moneda, detalle: det })
+        await api.enviarMovimiento(chat, texto, { tipo, monto, moneda, detalle: det })
       }
       onClose(!mensaje)
     } catch (e) {
@@ -41,7 +41,7 @@ export default function MovimientoSheet({ obra, mensaje, onClose }) {
   return (
     <div className="fondo-hoja" onClick={() => onClose()}>
       <div className="hoja" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Movimiento de caja">
-        <div className="hoja-titulo">{mensaje ? 'Aplicar a la caja' : 'Mandar movimiento al chat'} · {obra.nombre}</div>
+        <div className="hoja-titulo">{mensaje ? 'Aplicar a la caja' : 'Mandar movimiento al chat'} · {obra.nombre}{chat && chat.tipo === 'privado' ? ' (chat privado)' : ''}</div>
         {mensaje && (
           <blockquote className="cita">
             <b>{perfiles[mensaje.autor_id]?.nombre}:</b> {mensaje.texto}

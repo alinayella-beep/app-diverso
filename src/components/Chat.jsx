@@ -44,13 +44,13 @@ function Aplicar({ m, movimientos, perfiles }) {
   )
 }
 
-export default function Chat({ obra, movs, onMarcar, onNuevo }) {
+export default function Chat({ chat, movs, onMarcar, onNuevo }) {
   const { mensajes, perfiles, user, movimientos } = useStore()
   const [texto, setTexto] = useState('')
   const [abierto, setAbierto] = useState(null) // id del mensaje con menú abierto
   const [error, setError] = useState('')
   const fin = useRef(null)
-  const ms = mensajes.filter((m) => m.obra_id === obra.id)
+  const ms = mensajes.filter((m) => m.chat_id === chat.id)
 
   // Mezclamos mensajes y movimientos cargados sin mensaje, en orden de fecha
   const items = [
@@ -65,14 +65,14 @@ export default function Chat({ obra, movs, onMarcar, onNuevo }) {
     const t = texto.trim()
     if (!t) return
     setTexto(''); setError('')
-    try { await api.enviarMensaje(obra.id, t) } catch { setError('No se pudo mandar. Revisá la conexión.'); setTexto(t) }
+    try { await api.enviarMensaje(chat, t) } catch { setError('No se pudo mandar. Revisá la conexión.'); setTexto(t) }
   }
 
   let diaAnterior = null
   return (
     <>
       <div className="chat">
-        {items.length === 0 && <div className="vacio">Todavía no hay mensajes en {obra.nombre}.</div>}
+        {items.length === 0 && <div className="vacio">Todavía no hay mensajes acá.{chat.tipo === 'privado' && ' Este chat es privado: solo lo ven las personas que están en él.'}</div>}
         {items.map((it) => {
           const d = dia(it.fecha)
           const sep = d !== diaAnterior ? <div className="separador-dia" key={'d' + it.k}>{d}</div> : null
